@@ -1,0 +1,48 @@
+<div id="sample-preview"><img src="${cover_url}" alt="A speckled turquoise and sand-colored ceramic marker"></div>
+<div id="mesh-preview" hidden>
+  <canvas aria-label="Model preview. Drag to orbit and scroll to zoom. Use the view menu and pick center for keyboard selection."></canvas>
+  <svg aria-hidden="true"><line hidden></line></svg>
+  <span class="pin" hidden>A</span><span class="pin" hidden>B</span>
+  <span class="crosshair" aria-hidden="true" hidden>+</span>
+</div>
+<div class="view-tools" hidden>
+  <select aria-label="Camera view">
+    <option value="" disabled>View</option>
+    <option value="orbit">Reset view</option><option value="top">Top</option>
+    <option value="bottom">Bottom</option><option value="front">Front</option>
+    <option value="back">Back</option><option value="left">Left</option>
+    <option value="right">Right</option>
+  </select>
+  <button type="button" class="calibrate" aria-expanded="false">Calibrate with two points</button>
+  <button type="button" class="axes" aria-expanded="false" aria-controls="axis-settings">Set X, Y, Z</button>
+  <button type="button" class="restore" hidden>Reset scale</button>
+  <a class="glb" download="model.glb" aria-label="Download GLB">GLB ↓</a>
+</div>
+<div id="axis-settings" hidden>
+  <p><strong>Multi-axis calibration</strong> · Enter outer dimensions in mm. Blank axes keep their current size.</p>
+  <p class="axis-frame"></p>
+  <div class="axis-inputs">
+    <label>X (mm)<input type="number" inputmode="decimal" min="0" max="1000" step="any" aria-label="X (mm)"><span></span></label>
+    <label>Y (mm)<input type="number" inputmode="decimal" min="0" max="1000" step="any" aria-label="Y (mm)"><span></span></label>
+    <label>Z (mm)<input type="number" inputmode="decimal" min="0" max="1000" step="any" aria-label="Z (mm)"><span></span></label>
+  </div>
+  <p>Unequal scaling changes proportions. Round holes can become oval.</p>
+  <div class="axis-confirm">
+    <output aria-live="polite"></output>
+    <button type="button" class="apply-axes" disabled>Apply dimensions</button>
+  </div>
+</div>
+<div class="calibration" hidden>
+  <p>Tap two landmarks on the mesh. Drag to rotate between picks.</p>
+  <div class="pick-row">
+    <button type="button" class="center">Pick center</button>
+    <button type="button" class="clear">Clear points</button>
+    <output class="distance" aria-live="polite"></output>
+  </div>
+  <div class="reference-row">
+    <label>Known distance (mm)<input type="number" step="any" min="0" max="2000" inputmode="decimal"></label>
+    <button type="button" class="apply" disabled>Apply calibration</button>
+  </div>
+  <p class="projection" aria-live="polite">All dimensions scale together.</p>
+</div>
+<p role="alert" class="viewer-error" hidden></p>
