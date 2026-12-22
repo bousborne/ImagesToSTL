@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 15
     env:
       GRADIO_ANALYTICS_ENABLED: "False"
