@@ -2,6 +2,7 @@
 import argparse
 import json
 import logging
+import os
 import tempfile
 from dataclasses import dataclass
 from html import escape
@@ -251,8 +252,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=7860)
     args = parser.parse_args()
-    create_app().queue(max_size=8).launch(
-        server_name="127.0.0.1", server_port=args.port, share=False, max_file_size="24mb",
-        theme=gr.themes.Base(primary_hue="teal", neutral_hue="slate", font="system-ui"), css_paths=STYLE,
-        footer_links=[],
-    )
+    # Ctrl+C can return from launch before Gradio's lifespan cleanup runs.
+    # Own only this process's files, even when multiple apps share a cache root.
+    parent = os.environ.get("GRADIO_TEMP_DIR") or None
+    if parent:
+        Path(parent).mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="imagestostl-cache-", dir=parent) as cache:
+        os.environ["GRADIO_TEMP_DIR"] = cache
+        create_app().queue(max_size=8).launch(
+            server_name="127.0.0.1", server_port=args.port, share=False, max_file_size="24mb",
+            theme=gr.themes.Base(primary_hue="teal", neutral_hue="slate", font="system-ui"), css_paths=STYLE,
+            footer_links=[],
+        )

@@ -1,12 +1,21 @@
+import io
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import trimesh
 from PIL import Image
 
-from reconstruction import ReconstructionError, export_mesh, reconstruct, stage_photos
+from reconstruction import (
+    ReconstructionError,
+    Scan,
+    export_mesh,
+    main,
+    reconstruct,
+    stage_photos,
+)
 
 
 class PhotoTests(unittest.TestCase):
@@ -21,8 +30,31 @@ class PhotoTests(unittest.TestCase):
             directory = root / "staged"
             directory.mkdir()
             stage_photos(incoming, directory)
-            self.assertEqual([p.read_bytes() for p in sorted(directory.iterdir())],
-                             [p.read_bytes() for p in incoming])
+            self.assertEqual(
+                [p.read_bytes() for p in sorted(directory.iterdir())], [p.read_bytes() for p in incoming]
+            )
+
+    def test_damaged_images_identify_the_photo_before_capture(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            good = root / "good.jpg"
+            image = Image.new("RGB", (512, 512))
+            image.save(good)
+            for name in ("truncated.jpg", "bad-crc.png"):
+                bad = root / name
+                if name.endswith(".jpg"):
+                    data = good.read_bytes()
+                    bad.write_bytes(data[: len(data) // 2])
+                else:
+                    image.save(bad)
+                    data = bytearray(bad.read_bytes())
+                    data[data.index(b"IDAT") + 4] ^= 1
+                    bad.write_bytes(data)
+                with (
+                    self.subTest(name=name),
+                    self.assertRaisesRegex(ReconstructionError, "Photo 2 is unreadable"),
+                ):
+                    stage_photos([good, bad] + [good] * 6, root)
 
     def test_invalid_photo_stops_before_reconstruction(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -35,6 +67,25 @@ class PhotoTests(unittest.TestCase):
                 stage_photos([bad], root)
             with self.assertRaisesRegex(ReconstructionError, "Longest side"):
                 reconstruct([], root, None)
+
+
+class CommandLineTests(unittest.TestCase):
+    def test_failed_cli_export_leaves_destination_available_for_retry(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            output = root / "result"
+            scan = Scan(trimesh.creation.box(), 8, 0)
+            with (
+                patch("sys.argv", ["reconstruction.py", str(root), "--output", str(output)]),
+                patch("reconstruction.scan_photos", return_value=scan),
+                patch.object(Path, "write_text", side_effect=OSError("disk full")),
+                patch("sys.stderr", new_callable=io.StringIO) as errors,
+                self.assertRaises(SystemExit) as failure,
+            ):
+                main()
+            self.assertEqual(failure.exception.code, 1)
+            self.assertIn("disk full", errors.getvalue())
+            self.assertEqual(list(root.iterdir()), [])
 
 
 class MeshTests(unittest.TestCase):

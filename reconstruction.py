@@ -109,9 +109,13 @@ def stage_photos(photos, directory):
                     raise ReconstructionError(f"Photo {i + 1} needs to be a JPEG or PNG.")
                 if min(image.size) < 512 or max(image.size) > 8192 or math.prod(image.size) > 40_000_000:
                     raise ReconstructionError(f"Photo {i + 1} needs sides of 512–8,192 px and at most 40 megapixels.")
-                image.verify()
+                # Pillow checks PNG checksums in verify(), but JPEG needs a full decode.
+                if image.format == "JPEG":
+                    image.load()
+                else:
+                    image.verify()
             shutil.copyfile(path, directory / f"photo-{i:03d}{suffix}")
-        except (OSError, Image.DecompressionBombError) as error:
+        except (OSError, SyntaxError, Image.DecompressionBombError) as error:
             raise ReconstructionError(f"Photo {i + 1} is unreadable. Re-export it as JPEG or PNG.") from error
 
 
@@ -399,15 +403,27 @@ def main():
 
     def print_stage(fraction, stage):
         nonlocal last_stage
-        if stage != last_stage:
+        if stage != last_stage and fraction < 1:
             print(stage, flush=True)
             last_stage = stage
 
     try:
-        report = reconstruct(photos, args.output, args.size_mm, print_stage,
-                             repair_mm=args.repair_mm, align=args.align, dimensions_mm=args.dimensions_mm)
+        # Publish all files together on the destination filesystem.
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=args.output.parent) as work:
+            staged = Path(work) / "result"
+            report = reconstruct(
+                photos, staged, args.size_mm, print_stage,
+                repair_mm=args.repair_mm, align=args.align, dimensions_mm=args.dimensions_mm,
+            )
+            if args.output.exists():
+                parser.error("output must be a new directory")
+            staged.rename(args.output)
+    except OSError as error:
+        parser.exit(1, f"Reconstruction failed: {error}. Check permissions and free space.\n")
     except ReconstructionError as error:
         parser.exit(1, f"{error}\n")
+    print("Export ready")
     print(json.dumps(asdict(report), indent=2))
 
 

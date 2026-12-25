@@ -3,22 +3,19 @@
 [![macOS 14 or later, Object Capture required](https://img.shields.io/badge/macOS-14%2B-155e59)](#quick-start)
 [![Tests](https://github.com/bousborne/ImagesToSTL/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/bousborne/ImagesToSTL/actions/workflows/tests.yml)
 
-Turn overlapping photos into an STL for your slicer. ImagesToSTL reconstructs the object locally on your Mac using Apple Object Capture.
+For makers preparing a print, ImagesToSTL turns overlapping photos into a scaled STL on your Mac. Inspect the mesh in a browser, calibrate it against a known measurement and download the STL, GLB preview and JSON report.
 
-- **Inspect the mesh** in a 3D browser preview and check for open edges or disconnected parts.
-- **Set the scale** with two points and a known distance, or adjust X, Y and Z independently.
-- **Repair small holes** with an optional size limit. Review the orange patches and compare the mesh before and after repair.
-- **Download the STL, GLB and JSON report** or run the same export from the command line.
-
-Try the included set of 32 rendered views of a ceramic marker with **Run sample**.
+**Try Run sample.** One run with the 32 bundled ceramic marker renders produced a closed mesh with 14,200 triangles. Its STL measured 43.27 × 60.00 × 41.49 mm. We set the longest side to 60 mm. This checks export scale, not physical accuracy. Each reconstruction can differ.
 
 ![ImagesToSTL with an orange repair on a scanned box and a comparison showing 10 boundary edges reduced to zero](docs/preview.png)
 
-The screenshots show reconstructions from [YCB cracker box photos](https://ycb-benchmarks.s3.amazonaws.com/index.html) by Calli et al. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The orange area marks a patch added by ImagesToSTL.
+The screenshots in this guide show reconstructions from [YCB cracker box photos](https://ycb-benchmarks.s3.amazonaws.com/index.html) by Calli et al. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The orange area marks a patch added by ImagesToSTL.
 
 ## Quick start
 
-You'll need macOS 14 or newer, Python 3.12, Xcode or its command-line tools with the macOS SDK, and a Mac that supports [RealityKit Object Capture](https://developer.apple.com/documentation/realitykit/photogrammetrysession/issupported). The build script checks Object Capture support.
+You'll need macOS 14 or newer, Python 3.12, Xcode or its command-line tools with the macOS SDK, and a Mac that supports [RealityKit Object Capture](https://developer.apple.com/documentation/realitykit/photogrammetrysession/issupported). Use a WebGL browser for interactive calibration. The build script checks Object Capture support. If it reports an unsupported Mac, use a supported Mac for reconstruction. The synthetic tests below run without capture hardware.
+
+Run these commands from the project root. If `python3` selects another version or reports missing modules, use the explicit Python 3.12 environment shown here.
 
 ```sh
 python3.12 -m venv .venv
@@ -31,7 +28,11 @@ Open <http://127.0.0.1:7860> and choose **Run sample**, or add your own photos a
 
 Object Capture can produce different meshes from the same photos, even with the sample. If you see **Mesh needs inspection**, check the reported openings and review [repair options](#size-and-repair) before slicing.
 
-Save any downloads you want to keep before stopping the server. Gradio removes temporary previews and exports on normal server shutdown and checks hourly for cached files older than 24 hours. Closing the browser tab leaves the local server running.
+For a quick calibration check, choose **Set X, Y, Z**, enter **48** for X and leave Y and Z blank. Choose **Apply dimensions**, download the STL and reopen it in your slicer. Expect X to measure 48 mm and the other two dimensions to match your first export. Choose **Reset scale** to restore the first size.
+
+To see input validation, choose **Reconstruct** with no photos. Expect a request for 8–80 photos. Start again with **Run sample**. If a photo is unreadable, re-export the numbered file as JPEG or PNG. If the engine is missing, run `./scripts/build_engine.sh` before retrying.
+
+Save any downloads you want to keep before stopping the server with Ctrl+C. Each launch uses its own temporary cache under the system temp directory or `GRADIO_TEMP_DIR`. Normal shutdown removes that cache. Gradio also checks hourly for cached files older than 24 hours. A forced termination may leave files behind. Closing the browser tab leaves the local server running.
 
 ## Calibrate individual axes
 
@@ -67,7 +68,7 @@ The JSON report records the original picks in Z-up STL coordinates, previous dim
 - **Repair small holes** starts off. When enabled, the maximum span starts at 2 mm and can be set from 0.1 to 20 mm. Span is the largest distance between two rim vertices at the chosen export size.
 - Choose **Update export** after changing settings. It starts from the last scan, so you can try a smaller limit or turn repair off without processing the photos again. The scan stays in the current browser session for up to an hour after the last export.
 
-Review the before-and-after table, rotate the preview to inspect orange patches, and compare **Download STL** with **Original STL**. Both files use the same scale and orientation. **Report (JSON)** includes each boundary and the reason it was filled or skipped.
+Review the before-and-after table, rotate the preview to inspect orange patches, and compare **Download STL** with **Original STL**. Both files use the same orient and scaleation. **Report (JSON)** includes each boundary and the reason it was filled or skipped.
 
 Repair only adds triangles to simple, nearly planar openings with 3–64 boundary edges. It checks winding, nearby faces, and the exported STL's topology. It skips ambiguous gaps and leaves existing vertices in place. An intentional opening can look like missing geometry. Check remaining defects and part fit before printing. These checks cannot rule out every self-intersection.
 
@@ -92,6 +93,14 @@ The CLI creates `model.stl`, `model.glb` and `diagnostics.json` in a new directo
 
 ## How it works
 
+```text
+JPEG/PNG → Swift Object Capture → USD → session mesh
+                                           ↓
+settings or calibration → orient and scale → inspect and optionally repair
+                                           ↓
+                                  STL + GLB + JSON
+```
+
 The Swift helper runs [Apple Object Capture](https://developer.apple.com/documentation/realitykit/creating-3d-objects-from-photographs) locally and returns progress as JSON lines. Python reads the resulting USD mesh with OpenUSD, resolves its transforms, removes degenerate faces, checks topology, and exports the same geometry as a browser GLB and a slicer STL. The current reconstruction backend is macOS-only.
 
 The [sample set](samples/ceramic-marker/) is synthetic and contains JPEG renders at three camera elevations. It was generated for this project with [the Blender script](scripts/render_sample.py) and is covered by the project's [MIT license](LICENSE). The source mesh is used only when rendering the inputs. Reconstruction takes the JPEG files.
@@ -105,6 +114,21 @@ blender -b --python scripts/render_sample.py -- samples/ceramic-marker
 ## What was tested
 
 Run `.venv/bin/python -m unittest discover -s tests -v` locally. GitHub Actions runs the same suite, checks the viewer JavaScript and compiles the Swift helper on macOS for branch pushes and pull requests. The automated tests use synthetic geometry. To check reconstruction on a supported Mac, build the helper and choose **Run sample** in the app.
+
+For a quick geometry check after installing dependencies, run the following from the project root.
+
+```sh
+.venv/bin/python -m unittest discover -s tests -p test_reconstruction.py -k MeshTests -v
+```
+
+A local run produced this output (timing omitted). The closed box measures 30 × 60 × 90 mm in STL and 30 × 90 × 60 in the Y-up preview. The open fixture removes one triangle, leaving three open edges.
+
+```text
+test_open_surface_is_exported_with_a_warning (test_reconstruction.MeshTests.test_open_surface_is_exported_with_a_warning) ... ok
+test_stl_is_scaled_and_placed_on_bed_and_glb_matches_geometry (test_reconstruction.MeshTests.test_stl_is_scaled_and_placed_on_bed_and_glb_matches_geometry) ... ok
+```
+
+### Earlier validation with real photos
 
 The [YCB Object and Model Set](https://ycb-benchmarks.s3.amazonaws.com/index.html) provides real turntable photos. To repeat the test, use the **Raw RGB** archive for `003_cracker_box` (about 1.5 GB). Select the 24 JPEGs from camera N1 at 15° intervals from 0° through 345°. Use N1, N2 and N3 at the same angles for 72 views. The photos are separate from the bundled sample.
 
